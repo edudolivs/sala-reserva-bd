@@ -8,7 +8,7 @@ Sistema de Reserva de Salas e Laboratórios: um trabalho de **banco de dados** (
 
 A nota é 50% implementação e 50% prova oral individual. Os dois integrantes precisam conseguir explicar todo o código, então prefira SQL legível e comentado a soluções engenhosas, e explique as decisões ao propor mudanças.
 
-Estado atual: o repositório ainda só tem o enunciado. A estrutura e os comandos abaixo são o plano acordado; siga-os ao criar os arquivos.
+Estado atual: `db/00` a `db/05` (extensões, tipos, tabelas, triggers, functions, views) e `run_all.sql` existem e foram testados. Ainda faltam `06`–`09`, `consultas/`, `demo/`, `app/` e `docs/`; siga a estrutura abaixo ao criá-los.
 
 ## Regra central: a aplicação é só uma "casca"
 
@@ -23,6 +23,7 @@ São exatamente 4 comandos: agenda de uma sala num dia (`v_agenda_dia`), criar r
 ## Estrutura planejada
 
 ```
+docker-compose.yml                      Postgres 17 local
 db/00_extensoes.sql … 09_indices.sql   scripts numerados, rodam em ordem
 db/run_all.sql                          recria tudo a partir de um banco vazio
 consultas/analiticas.sql                as 5 consultas analíticas comentadas
@@ -36,29 +37,37 @@ Ordem dos scripts: extensões → tipos (ENUM/DOMAIN) → tabelas → triggers �
 
 ## Comandos
 
+Não há PostgreSQL instalado no Mac: o banco roda no Docker (colima), com `postgres:17` definido no `docker-compose.yml`. O banco se chama `reservas`, o usuário é `postgres`/`postgres` (só local), e `./db` fica montado em `/db` dentro do container.
+
 ```bash
-createdb reservas
-psql -d reservas -v ON_ERROR_STOP=1 -f db/run_all.sql   # recria o esquema completo
-psql -d reservas -f consultas/analiticas.sql
-python app/main.py
+colima start
+docker compose up -d --wait
+docker compose exec -T db psql -U postgres -d reservas -f /db/run_all.sql   # recria tudo (DROP SCHEMA reservas CASCADE)
+docker compose exec db psql -U postgres -d reservas                         # psql interativo
 ```
+
+O `run_all.sql` pode rodar de novo à vontade, porque o `00` apaga e recria o schema `reservas`. Sequences de IDENTITY não voltam com ROLLBACK, então testes não devem fixar ids sem recriar o banco antes.
 
 A demo de concorrência roda em dois terminais `psql` em paralelo, com `demo/sessao_a.sql` e `demo/sessao_b.sql` seguindo `demo/roteiro.md`.
 
 ## Esquema e decisões que não são óbvias
 
-Tabelas: `usuario`, `sala`, `recurso`, `sala_recurso` (N:N), `reserva`, `log_reserva`.
+Tabelas: `usuario`, `sala`, `recurso`, `sala_recurso` (N:N), `reserva`, `log_reserva`. Ficam todas no schema `reservas`; a extensão `btree_gist` fica em `public`. Cada script começa com `SET search_path = reservas, public`.
+
+- **Fuso fixo**: dia, hora e mês são sempre calculados com `AT TIME ZONE 'America/Sao_Paulo'` escrito por extenso (CHECKs, views, `taxa_ocupacao`). Não dependa do timezone da sessão.
+- **Nomes de constraints** seguem `pk_`/`fk_`/`uq_`/`ck_`/`ex_` + tabela + regra. `criar_reserva` usa esses nomes (via `GET STACKED DIAGNOSTICS … CONSTRAINT_NAME`) para traduzir violações em mensagens. Se renomear uma constraint, atualize o `CASE` dela.
 
 - **Sobreposição**: `EXCLUDE USING gist (sala_id WITH =, periodo WITH &&) WHERE (status = 'ATIVA')`, com `periodo tstzrange` em limites `[)` e a extensão `btree_gist`. É requisito obrigatório.
 - **Cancelar é `UPDATE status`, nunca `DELETE`**: assim o trigger de auditoria registra o evento e o `WHERE status = 'ATIVA'` do EXCLUDE libera o horário.
 - **FKs**: `sala_recurso` usa `ON DELETE CASCADE`; `reserva` usa `ON DELETE RESTRICT` para preservar o histórico. Toda escolha de `ON DELETE` precisa de justificativa documentada.
 - **Tipos**: ENUM `status_reserva` e `tipo_usuario`; DOMAIN `email` com CHECK de formato.
-- **Duração máxima** é um CHECK em `reserva`. **Capacidade** envolve duas tabelas, então não cabe num CHECK: `criar_reserva` compara `participantes` com `sala.capacidade`.
+- **Duração máxima de 4 h** e **horário de funcionamento das 07:00 às 22:00, no mesmo dia** são CHECKs em `reserva` (`ck_reserva_duracao_maxima` e `ck_reserva_horario_funcionamento`). `taxa_ocupacao` usa essas 15 h/dia como denominador. **Capacidade** envolve duas tabelas, então não cabe num CHECK: `criar_reserva` compara `participantes` com `sala.capacidade`.
 - **Triggers**: (a) AFTER de auditoria que grava em `log_reserva` toda inserção, alteração e cancelamento (`dados_antigos`/`dados_novos` em jsonb); (b) BEFORE de regra: no máximo 3 reservas ativas futuras por usuário.
-- **Limite de 3 sob concorrência**: duas sessões podem contar 2 reservas ao mesmo tempo e ambas inserirem. `criar_reserva` deve travar a linha do usuário com `SELECT ... FOR UPDATE` antes de inserir.
+- **Limite de 3 sob concorrência**: duas sessões podem contar 2 reservas ao mesmo tempo e ambas inserirem. Por isso o próprio trigger de limite trava a linha do usuário com `SELECT ... FOR UPDATE` antes de contar, o que protege qualquer caminho de INSERT/UPDATE. Isso já foi testado com duas sessões: a 2ª espera e depois falha.
+- **`log_reserva.reserva_id` não tem FK** de propósito: o log precisa sobreviver à reserva, e o INSERT do trigger AFTER DELETE falharia. `usuario_db` grava `session_user`, porque dentro de SECURITY DEFINER `current_user` é o dono das functions.
 - **Erros**: `RAISE EXCEPTION` com mensagens claras em português (com ERRCODE/HINT quando ajudar). Um conflito de horário chega à aplicação como `23P01` (exclusion_violation).
 - **Functions**: `criar_reserva`, `cancelar_reserva`, `taxa_ocupacao(sala, mes)`. As que gravam são `SECURITY DEFINER` com `SET search_path` fixo e pertencem ao dono das tabelas.
-- **Views**: `v_agenda_dia`, `v_reservas_usuario` e a materialized view `mv_ocupacao_mensal`, que precisa de `REFRESH` antes do relatório (`REFRESH CONCURRENTLY` exige índice único).
+- **Views**: `v_agenda_dia`, `v_reservas_usuario` e a materialized view `mv_ocupacao_mensal`, que precisa de `REFRESH` antes do relatório. A aplicação chama `atualizar_ocupacao_mensal()` (SECURITY DEFINER, porque só o dono pode dar REFRESH), que roda `REFRESH CONCURRENTLY` apoiado no índice único `(sala_id, mes)`.
 - **Segurança**: a role `app_reservas` tem só `EXECUTE` nas functions e `SELECT` nas views, com `REVOKE ALL` nas tabelas. A aplicação conecta com essa role.
 
 ## Carga, índices e consultas
