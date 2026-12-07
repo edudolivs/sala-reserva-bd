@@ -11,6 +11,8 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db:/db:ro
+      - ./consultas:/consultas:ro
+      - ./demo:/demo:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d reservas"]
       interval: 2s
