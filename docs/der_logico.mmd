@@ -1,0 +1,50 @@
+---
+title: DER lógico - schema reservas (PostgreSQL)
+---
+erDiagram
+    usuario ||--o{ reserva : "usuario_id (ON DELETE RESTRICT)"
+    sala ||--o{ reserva : "sala_id (ON DELETE RESTRICT)"
+    sala ||--o{ sala_recurso : "sala_id (ON DELETE CASCADE)"
+    recurso ||--o{ sala_recurso : "recurso_id (ON DELETE CASCADE)"
+    reserva ||..o{ log_reserva : "reserva_id (sem FK)"
+
+    usuario {
+        integer id PK
+        text nome "NOT NULL"
+        email email UK "DOMAIN com CHECK de formato"
+        tipo_usuario tipo "ENUM"
+    }
+    sala {
+        integer id PK
+        text codigo UK
+        text nome "NOT NULL"
+        tipo_sala tipo "ENUM"
+        integer capacidade "CHECK > 0"
+    }
+    recurso {
+        integer id PK
+        text nome UK
+    }
+    sala_recurso {
+        integer sala_id PK, FK
+        integer recurso_id PK, FK
+        integer quantidade "CHECK > 0"
+    }
+    reserva {
+        bigint id PK
+        integer usuario_id FK
+        integer sala_id FK
+        tstzrange periodo "EXCLUDE gist; CHECK <= 4 h e 07-22 h"
+        integer participantes "CHECK > 0"
+        status_reserva status "ENUM, default ATIVA"
+        timestamptz criada_em
+    }
+    log_reserva {
+        bigint id PK
+        bigint reserva_id "sem FK, de propósito"
+        text operacao "CHECK IN (...)"
+        jsonb dados_antigos
+        jsonb dados_novos
+        text usuario_db "session_user"
+        timestamptz registrado_em
+    }

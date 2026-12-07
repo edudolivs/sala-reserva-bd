@@ -1,0 +1,65 @@
+SET
+DROP INDEX
+DROP INDEX
+ANALYZE
+ANALYZE
+================ ANTES DOS ÍNDICES ================
+--- Consulta 1: reservas ativas de um usuário
+                                               QUERY PLAN                                               
+--------------------------------------------------------------------------------------------------------
+ Seq Scan on reserva  (cost=0.00..305.64 rows=169 width=54) (actual time=0.012..0.392 rows=162 loops=1)
+   Filter: ((usuario_id = 7) AND (status = 'ATIVA'::status_reserva))
+   Rows Removed by Filter: 11414
+   Buffers: shared hit=132
+ Planning:
+   Buffers: shared hit=36
+ Planning Time: 0.070 ms
+ Execution Time: 0.403 ms
+(8 rows)
+
+--- Consulta 2: histórico de uma reserva no log
+                                               QUERY PLAN                                                
+---------------------------------------------------------------------------------------------------------
+ Seq Scan on log_reserva  (cost=0.00..704.04 rows=1 width=522) (actual time=0.024..0.516 rows=1 loops=1)
+   Filter: (reserva_id = 500)
+   Rows Removed by Filter: 12722
+   Buffers: shared hit=545
+ Planning:
+   Buffers: shared hit=33
+ Planning Time: 0.032 ms
+ Execution Time: 0.518 ms
+(8 rows)
+
+CREATE INDEX
+CREATE INDEX
+ANALYZE
+ANALYZE
+================ DEPOIS DOS ÍNDICES ================
+--- Consulta 1: reservas ativas de um usuário
+                                                              QUERY PLAN                                                               
+---------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on reserva  (cost=6.02..147.61 rows=169 width=54) (actual time=0.019..0.064 rows=162 loops=1)
+   Recheck Cond: ((usuario_id = 7) AND (status = 'ATIVA'::status_reserva))
+   Heap Blocks: exact=88
+   Buffers: shared hit=88 read=2
+   ->  Bitmap Index Scan on idx_reserva_usuario_status  (cost=0.00..5.98 rows=169 width=0) (actual time=0.012..0.013 rows=162 loops=1)
+         Index Cond: ((usuario_id = 7) AND (status = 'ATIVA'::status_reserva))
+         Buffers: shared read=2
+ Planning:
+   Buffers: shared hit=25 read=1
+ Planning Time: 0.070 ms
+ Execution Time: 0.076 ms
+(11 rows)
+
+--- Consulta 2: histórico de uma reserva no log
+                                                                QUERY PLAN                                                                
+------------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using idx_log_reserva_reserva_id on log_reserva  (cost=0.29..8.30 rows=1 width=522) (actual time=0.013..0.013 rows=1 loops=1)
+   Index Cond: (reserva_id = 500)
+   Buffers: shared hit=4 read=2
+ Planning:
+   Buffers: shared hit=27 read=1
+ Planning Time: 0.035 ms
+ Execution Time: 0.015 ms
+(7 rows)
+

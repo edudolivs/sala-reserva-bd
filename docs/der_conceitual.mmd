@@ -1,0 +1,41 @@
+---
+title: DER conceitual - Reserva de Salas e Laboratórios
+---
+erDiagram
+    USUARIO ||--o{ RESERVA : faz
+    SALA ||--o{ RESERVA : recebe
+    SALA }o--o{ RECURSO : "possui (quantidade)"
+    RESERVA ||--o{ LOG_RESERVA : gera
+
+    USUARIO {
+        identificador id PK
+        texto nome
+        email email
+        tipo tipo "aluno, professor, funcionário"
+    }
+    SALA {
+        identificador id PK
+        texto codigo
+        texto nome
+        tipo tipo "sala ou laboratório"
+        inteiro capacidade
+    }
+    RECURSO {
+        identificador id PK
+        texto nome
+    }
+    RESERVA {
+        identificador id PK
+        intervalo periodo "início e fim"
+        inteiro participantes
+        situacao status "ativa ou cancelada"
+        data_hora criada_em
+    }
+    LOG_RESERVA {
+        identificador id PK
+        texto operacao
+        historico dados_antigos
+        historico dados_novos
+        texto usuario_db
+        data_hora registrado_em
+    }

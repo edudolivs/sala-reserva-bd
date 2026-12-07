@@ -8,7 +8,7 @@ Sistema de Reserva de Salas e Laboratórios: um trabalho de **banco de dados** (
 
 A nota é 50% implementação e 50% prova oral individual. Os dois integrantes precisam conseguir explicar todo o código, então prefira SQL legível e comentado a soluções engenhosas, e explique as decisões ao propor mudanças.
 
-Estado atual: `db/00` a `db/09` (extensões, tipos, tabelas, triggers, functions, views, segurança, seed, carga e índices), `run_all.sql`, `consultas/` (5 analíticas e explain) e `demo/` (concorrência, com resultado registrado no `roteiro.md`) existem e foram testados. Ainda faltam `app/` e `docs/`; siga a estrutura abaixo ao criá-los.
+Estado atual: o projeto cobre todos os requisitos do enunciado — banco (`db/00`–`09`), `consultas/`, `demo/`, aplicação (`app/main.py`), `docs/` (DER, 3FN, análise do EXPLAIN) e `README.md` (com o mapa requisito → arquivo). Mudanças daqui em diante são correções ou preparação para a prova oral; prefira sempre o código mais simples que atenda à especificação.
 
 ## Regra central: a aplicação é só uma "casca"
 
@@ -20,7 +20,7 @@ Toda regra de negócio fica no PostgreSQL (constraints, triggers, functions, vie
 
 São exatamente 4 comandos: agenda de uma sala num dia (`v_agenda_dia`), criar reserva, cancelar reserva, relatório de ocupação mensal por sala (materialized view). Não acrescente funcionalidades.
 
-## Estrutura planejada
+## Estrutura
 
 ```
 docker-compose.yml                      Postgres 17 local
@@ -29,9 +29,13 @@ db/run_all.sql                          recria tudo a partir de um banco vazio
 consultas/analiticas.sql                as 5 consultas analíticas comentadas
 consultas/explain.sql                   EXPLAIN ANALYZE antes e depois dos índices
 demo/sessao_a.sql, sessao_b.sql, roteiro.md   demonstração de concorrência
-app/main.py (menu), app/db.py (conexão e chamadas)
-docs/                                   DER, normalizacao.md (3FN), prints do EXPLAIN
+app/main.py                             menu com os 4 comandos (arquivo único, psycopg 3)
+docs/der_*.mmd + .png                   DER conceitual e lógico (Mermaid → PNG)
+docs/normalizacao.md                    3FN e justificativa dos ON DELETE
+docs/explain.md, docs/explain/saida.txt análise e saída do EXPLAIN ANALYZE
 ```
+
+A aplicação conecta como `app_reservas` com `autocommit=True` e pede sala/usuário/reserva **por id**, porque essa role não lê a tabela `sala` para converter código em id. Os valores digitados vão como texto para o banco (casts no SQL, como `%s::date`), então nem a conversão de tipos é feita no Python. Os erros são exibidos com `e.diag.message_primary` e `message_hint`.
 
 Ordem dos scripts: extensões → tipos (ENUM/DOMAIN) → tabelas → triggers → functions → views → segurança → seed → carga de 10 mil → índices. Mantenha `run_all.sql` funcionando a partir de um banco vazio; é o que garante que o banco sobe no dia da apresentação. Use `\ir` (caminho relativo ao script) em vez de `\i` para que ele rode de qualquer diretório.
 
@@ -45,7 +49,13 @@ docker compose up -d --wait
 docker compose exec -T db psql -U postgres -d reservas -f /db/run_all.sql   # recria tudo (DROP SCHEMA reservas CASCADE)
 docker compose exec -T db psql -U postgres -d reservas -f /consultas/analiticas.sql
 docker compose exec db psql -U postgres -d reservas                         # psql interativo
+python3 -m venv .venv && .venv/bin/pip install -r app/requirements.txt      # uma vez
+.venv/bin/python app/main.py                                                # aplicação
 ```
+
+Para regenerar os PNGs do DER: `npx -y @mermaid-js/mermaid-cli@11.4.2 -i docs/der_logico.mmd -o docs/der_logico.png -b white -s 2`. O mermaid-cli precisa de um Chrome sem interface. Se o download automático do puppeteer falhar, baixe o `chrome-headless-shell` manualmente e passe `-p puppeteer.json` com `{"executablePath": "..."}`.
+
+Para regenerar `docs/explain/saida.txt`: rode antes o `run_all.sql`, para os números baterem com `docs/explain.md`, e depois `docker compose exec -T db psql -U postgres -d reservas -f /consultas/explain.sql > docs/explain/saida.txt`.
 
 O `run_all.sql` pode rodar de novo à vontade, porque o `00` apaga e recria o schema `reservas`. Sequences de IDENTITY não voltam com ROLLBACK, então testes não devem fixar ids sem recriar o banco antes.
 
