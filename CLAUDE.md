@@ -8,7 +8,7 @@ Sistema de Reserva de Salas e Laboratórios: um trabalho de **banco de dados** (
 
 A nota é 50% implementação e 50% prova oral individual. Os dois integrantes precisam conseguir explicar todo o código, então prefira SQL legível e comentado a soluções engenhosas, e explique as decisões ao propor mudanças.
 
-Estado atual: `db/00` a `db/09` (extensões, tipos, tabelas, triggers, functions, views, segurança, seed, carga e índices), `run_all.sql` e `consultas/explain.sql` existem e foram testados. Ainda faltam `consultas/analiticas.sql`, `demo/`, `app/` e `docs/`; siga a estrutura abaixo ao criá-los.
+Estado atual: `db/00` a `db/09` (extensões, tipos, tabelas, triggers, functions, views, segurança, seed, carga e índices), `run_all.sql`, `consultas/` (5 analíticas e explain) e `demo/` (concorrência, com resultado registrado no `roteiro.md`) existem e foram testados. Ainda faltam `app/` e `docs/`; siga a estrutura abaixo ao criá-los.
 
 ## Regra central: a aplicação é só uma "casca"
 
@@ -37,18 +37,19 @@ Ordem dos scripts: extensões → tipos (ENUM/DOMAIN) → tabelas → triggers �
 
 ## Comandos
 
-Não há PostgreSQL instalado no Mac: o banco roda no Docker (colima), com `postgres:17` definido no `docker-compose.yml`. O banco se chama `reservas`, o usuário é `postgres`/`postgres` (só local), e `./db` fica montado em `/db` dentro do container.
+Não há PostgreSQL instalado no Mac: o banco roda no Docker (colima), com `postgres:17` definido no `docker-compose.yml`. O banco se chama `reservas`, o usuário é `postgres`/`postgres` (só local), e `./db`, `./consultas` e `./demo` ficam montados em `/db`, `/consultas` e `/demo` dentro do container.
 
 ```bash
 colima start
 docker compose up -d --wait
 docker compose exec -T db psql -U postgres -d reservas -f /db/run_all.sql   # recria tudo (DROP SCHEMA reservas CASCADE)
+docker compose exec -T db psql -U postgres -d reservas -f /consultas/analiticas.sql
 docker compose exec db psql -U postgres -d reservas                         # psql interativo
 ```
 
 O `run_all.sql` pode rodar de novo à vontade, porque o `00` apaga e recria o schema `reservas`. Sequences de IDENTITY não voltam com ROLLBACK, então testes não devem fixar ids sem recriar o banco antes.
 
-A demo de concorrência roda em dois terminais `psql` em paralelo, com `demo/sessao_a.sql` e `demo/sessao_b.sql` seguindo `demo/roteiro.md`.
+A demo de concorrência roda em dois terminais `psql` em paralelo (`-f /demo/sessao_a.sql` e `-f /demo/sessao_b.sql`, como `app_reservas`), seguindo `demo/roteiro.md`. A sessão A segura a transação num `\prompt`, que só funciona com `-f` (não com o script na entrada padrão).
 
 ## Esquema e decisões que não são óbvias
 
