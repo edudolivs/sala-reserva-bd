@@ -8,7 +8,7 @@ Sistema de Reserva de Salas e Laboratórios: um trabalho de **banco de dados** (
 
 A nota é 50% implementação e 50% prova oral individual. Os dois integrantes precisam conseguir explicar todo o código, então prefira SQL legível e comentado a soluções engenhosas, e explique as decisões ao propor mudanças.
 
-Estado atual: `db/00` a `db/05` (extensões, tipos, tabelas, triggers, functions, views) e `run_all.sql` existem e foram testados. Ainda faltam `06`–`09`, `consultas/`, `demo/`, `app/` e `docs/`; siga a estrutura abaixo ao criá-los.
+Estado atual: `db/00` a `db/09` (extensões, tipos, tabelas, triggers, functions, views, segurança, seed, carga e índices), `run_all.sql` e `consultas/explain.sql` existem e foram testados. Ainda faltam `consultas/analiticas.sql`, `demo/`, `app/` e `docs/`; siga a estrutura abaixo ao criá-los.
 
 ## Regra central: a aplicação é só uma "casca"
 
@@ -72,8 +72,8 @@ Tabelas: `usuario`, `sala`, `recurso`, `sala_recurso` (N:N), `reserva`, `log_res
 
 ## Carga, índices e consultas
 
-- `08_carga_10k.sql` gera pelo menos 10 mil reservas com `generate_series`/`random()`, em faixas de horário fixas por sala para não violar o EXCLUDE. O trigger de limite é desativado só durante a carga, e isso fica documentado.
-- O EXCLUDE já cria um índice GiST, então os 2 índices exigidos são outros, por exemplo `reserva(usuario_id, status)` e `reserva(sala_id, lower(periodo))`. Rode o EXPLAIN ANALYZE de referência **antes** de `09_indices.sql`, depois crie os índices, rode `ANALYZE` e compare. Use consultas seletivas para o ganho aparecer.
+- `08_carga_10k.sql` gera ~11,7 mil reservas com `generate_series`/`random()` (semente fixa `setseed(0.42)`), em faixas fixas de 2 h por sala para não violar o EXCLUDE. A carga fica toda **no passado** (jan–nov/2026), então o trigger de limite não precisa ser desativado (ele ignora reservas não futuras) e nenhum usuário começa com reservas futuras. ~10% são canceladas por `UPDATE`, gerando CANCELAMENTO no log.
+- O EXCLUDE já cria um índice GiST em `(sala_id, periodo)`, então os 2 índices exigidos são `reserva(usuario_id, status)` e `log_reserva(reserva_id)`. `consultas/explain.sql` apaga os índices, roda o EXPLAIN ANALYZE de referência, recria-os e compara.
 - As 5 consultas analíticas precisam cobrir, juntas: JOIN, GROUP BY/HAVING, subconsulta, CTE e pelo menos uma window function (ex.: `RANK() OVER`).
 
 ## Prioridade quando faltar tempo
