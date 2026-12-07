@@ -4,8 +4,8 @@ Trabalho de Banco de Dados: reserva de salas e laboratórios em que **toda a reg
 
 ## Integrantes
 
-- 
-- 
+- Eduardo Oliveira
+- Nicole Costa
 
 ## Pré-requisitos
 
