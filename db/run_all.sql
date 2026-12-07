@@ -12,3 +12,7 @@
 \ir 03_triggers.sql
 \ir 04_functions.sql
 \ir 05_views.sql
+\ir 06_seguranca.sql
+\ir 07_seed.sql
+\ir 08_carga_10k.sql
+\ir 09_indices.sql
